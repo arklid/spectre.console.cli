@@ -1,5 +1,9 @@
 namespace Spectre.Console.Cli;
 
+#if !NETSTANDARD2_0
+[RequiresDynamicCode("Uses reflection-based property binding.")]
+[RequiresUnreferencedCode("Uses reflection-based property binding.")]
+#endif
 internal static class CommandPropertyBinder
 {
     public static CommandSettings CreateSettings(CommandValueLookup lookup, Type settingsType, ITypeResolver resolver)
@@ -10,7 +14,7 @@ internal static class CommandPropertyBinder
         {
             if (value != null)
             {
-                parameter.Property.SetValue(settings, value);
+                parameter.Assign(settings, resolver, value);
             }
         }
 

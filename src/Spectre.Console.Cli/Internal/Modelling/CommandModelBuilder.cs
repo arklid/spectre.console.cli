@@ -1,5 +1,9 @@
 namespace Spectre.Console.Cli;
 
+#if !NETSTANDARD2_0
+[RequiresDynamicCode("Uses reflection-based attribute discovery for command settings.")]
+[RequiresUnreferencedCode("Uses reflection-based attribute discovery for command settings.")]
+#endif
 internal static class CommandModelBuilder
 {
     // Consider removing this in favor for value tuples at some point.
@@ -47,9 +51,12 @@ internal static class CommandModelBuilder
     {
         var info = new CommandInfo(parent, command);
 
-        foreach (var parameter in GetParameters(info))
+        if (info.Parameters.Count == 0)
         {
-            info.Parameters.Add(parameter);
+            foreach (var parameter in GetParameters(info))
+            {
+                info.Parameters.Add(parameter);
+            }
         }
 
         foreach (var childCommand in command.Children)
@@ -190,8 +197,13 @@ internal static class CommandModelBuilder
 
         return new CommandOption(property.PropertyType, kind,
             property, description?.Description, converter, deconstructor,
-            attribute, valueProvider, validators, defaultValue,
-            attribute.ValueIsOptional);
+            attribute, valueProvider, validators,
+            customValueProvider: null,
+            customConverter: null,
+            customPairDeconstructor: null,
+            customValidators: null,
+            defaultValue: defaultValue,
+            valueIsOptional: attribute.ValueIsOptional);
     }
 
     private static CommandArgument BuildArgumentParameter(PropertyInfo property, CommandArgumentAttribute attribute)
@@ -208,7 +220,11 @@ internal static class CommandModelBuilder
             property.PropertyType, kind, property,
             description?.Description, converter,
             defaultValue, attribute, valueProvider,
-            validators);
+            validators,
+            customValueProvider: null,
+            customConverter: null,
+            customPairDeconstructor: null,
+            customValidators: null);
     }
 
     private static ParameterKind GetOptionKind(

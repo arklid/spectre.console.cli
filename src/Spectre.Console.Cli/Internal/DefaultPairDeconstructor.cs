@@ -1,6 +1,9 @@
 namespace Spectre.Console.Cli;
 
 [SuppressMessage("Performance", "CA1812: Avoid uninstantiated internal classes")]
+#if !NETSTANDARD2_0
+[RequiresUnreferencedCode("Uses TypeDescriptor converters discovered by reflection.")]
+#endif
 internal sealed class DefaultPairDeconstructor : IPairDeconstructor
 {
     /// <inheritdoc/>

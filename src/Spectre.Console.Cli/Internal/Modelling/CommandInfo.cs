@@ -9,6 +9,7 @@ internal sealed class CommandInfo : ICommandContainer, ICommandInfo
     public Type? CommandType { get; }
     public Type SettingsType { get; }
     public Func<CommandContext, CommandSettings, CancellationToken, Task<int>>? Delegate { get; }
+    public Func<ITypeResolver, CommandSettings>? SettingsFactory { get; }
     public bool IsDefaultCommand { get; }
     public CommandInfo? Parent { get; }
     public IList<CommandInfo> Children { get; }
@@ -39,11 +40,14 @@ internal sealed class CommandInfo : ICommandContainer, ICommandInfo
         CommandType = prototype.CommandType;
         SettingsType = prototype.SettingsType;
         Delegate = prototype.Delegate;
+        SettingsFactory = prototype.SettingsFactory;
         IsDefaultCommand = prototype.IsDefaultCommand;
         IsHidden = prototype.IsHidden;
 
         Children = new List<CommandInfo>();
-        Parameters = new List<CommandParameter>();
+        Parameters = prototype.Parameters.Count > 0
+            ? new List<CommandParameter>(prototype.Parameters)
+            : new List<CommandParameter>();
         Examples = prototype.Examples;
 
         if (CommandType != null && string.IsNullOrWhiteSpace(Description))

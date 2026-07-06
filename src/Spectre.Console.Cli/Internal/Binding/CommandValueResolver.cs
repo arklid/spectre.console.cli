@@ -1,5 +1,9 @@
 namespace Spectre.Console.Cli;
 
+#if !NETSTANDARD2_0
+[RequiresDynamicCode("Uses reflection-based conversion and binder logic.")]
+[RequiresUnreferencedCode("Uses reflection-based conversion and binder logic.")]
+#endif
 internal static class CommandValueResolver
 {
     public static CommandValueLookup GetParameterValues(CommandTree? tree, ITypeResolver resolver)
@@ -15,17 +19,13 @@ internal static class CommandValueResolver
             foreach (var parameter in tree.Unmapped)
             {
                 // Got a value provider?
-                if (parameter.ValueProvider != null)
+                if (TryGetValueFromProvider(parameter, resolver, null, out var providerValue))
                 {
-                    var context = new CommandParameterContext(parameter, resolver, null);
-                    if (parameter.ValueProvider.TryGetValue(context, out var result))
-                    {
-                        result = ConvertValue(resolver, lookup, binder, parameter, result);
+                    providerValue = ConvertValue(resolver, lookup, binder, parameter, providerValue);
 
-                        lookup.SetValue(parameter, result);
-                        CommandValidator.ValidateParameter(parameter, lookup, resolver);
-                        continue;
-                    }
+                    lookup.SetValue(parameter, providerValue);
+                    CommandValidator.ValidateParameter(parameter, lookup, resolver);
+                    continue;
                 }
 
                 if (parameter.IsFlagValue())
@@ -87,7 +87,8 @@ internal static class CommandValueResolver
                         }
                         catch (Exception exception) when (exception is not CommandRuntimeException)
                         {
-                            throw CommandRuntimeException.ConversionFailed(mapped, converter.TypeConverter, exception);
+                            var typeConverter = converter.TypeConverter ?? TypeDescriptor.GetConverter(mapped.Parameter.ParameterType);
+                            throw CommandRuntimeException.ConversionFailed(mapped, typeConverter, exception);
                         }
 
                         // Assign the value to the parameter.
@@ -96,13 +97,9 @@ internal static class CommandValueResolver
                 }
 
                 // Got a value provider?
-                if (mapped.Parameter.ValueProvider != null)
+                if (TryGetValueFromProvider(mapped.Parameter, resolver, mapped.Value, out var providedResult))
                 {
-                    var context = new CommandParameterContext(mapped.Parameter, resolver, mapped.Value);
-                    if (mapped.Parameter.ValueProvider.TryGetValue(context, out var result))
-                    {
-                        lookup.SetValue(mapped.Parameter, result);
-                    }
+                    lookup.SetValue(mapped.Parameter, providedResult);
                 }
 
                 CommandValidator.ValidateParameter(mapped.Parameter, lookup, resolver);
@@ -112,6 +109,26 @@ internal static class CommandValueResolver
         }
 
         return lookup;
+    }
+
+    private static bool TryGetValueFromProvider(CommandParameter parameter, ITypeResolver resolver, string? rawValue, out object? result)
+    {
+        var context = new CommandParameterContext(parameter, resolver, rawValue);
+
+        if (parameter.CustomValueProvider != null)
+        {
+            var provided = parameter.CustomValueProvider(context);
+            result = provided.Value;
+            return provided.HasValue;
+        }
+
+        if (parameter.ValueProvider != null)
+        {
+            return parameter.ValueProvider.TryGetValue(context, out result);
+        }
+
+        result = default;
+        return false;
     }
 
     private static object? ConvertValue(ITypeResolver resolver, CommandValueLookup lookup, CommandValueBinder binder, CommandParameter parameter, object? result)
@@ -148,6 +165,23 @@ internal static class CommandValueResolver
     [SuppressMessage("Style", "IDE0019:Use pattern matching", Justification = "It's OK")]
     private static SmartConverter GetConverter(CommandValueLookup lookup, CommandValueBinder binder, ITypeResolver resolver, CommandParameter parameter)
     {
+        if (parameter.CustomConverter != null)
+        {
+            var converterType = parameter.ParameterType;
+            if (parameter.ParameterType.IsArray)
+            {
+                var elementType = parameter.ParameterType.GetElementType();
+                if (elementType == null)
+                {
+                    throw new InvalidOperationException("Could not get element type");
+                }
+
+                converterType = elementType;
+            }
+
+            return new SmartConverter(parameter.CustomConverter, converterType);
+        }
+
         if (parameter.Converter == null)
         {
             if (parameter.ParameterType.IsArray)
@@ -199,17 +233,37 @@ internal static class CommandValueResolver
     /// </summary>
     private readonly ref struct SmartConverter
     {
+        private readonly Func<object?, object?>? _customConverter;
+
+        public SmartConverter(Func<object?, object?> customConverter, Type type)
+        {
+            _customConverter = customConverter ?? throw new ArgumentNullException(nameof(customConverter));
+            TypeConverter = null;
+            Type = type;
+        }
+
         public SmartConverter(TypeConverter typeConverter, Type type)
         {
+            _customConverter = null;
             TypeConverter = typeConverter;
             Type = type;
         }
 
-        public TypeConverter TypeConverter { get; }
+        public TypeConverter? TypeConverter { get; }
         private Type Type { get; }
 
         public object? ConvertFrom(object input)
         {
+            if (_customConverter != null)
+            {
+                return _customConverter(input);
+            }
+
+            if (TypeConverter == null)
+            {
+                throw new InvalidOperationException("Could not get converter.");
+            }
+
             try
             {
                 return TypeConverter.ConvertFrom(null, CultureInfo.InvariantCulture, input);

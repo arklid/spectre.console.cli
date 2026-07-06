@@ -1,5 +1,9 @@
 namespace Spectre.Console.Cli;
 
+#if !NETSTANDARD2_0
+[RequiresDynamicCode("Uses reflection-based constructor binding.")]
+[RequiresUnreferencedCode("Uses reflection-based constructor binding.")]
+#endif
 internal static class CommandConstructorBinder
 {
     public static CommandSettings CreateSettings(CommandValueLookup lookup, ConstructorInfo constructor, ITypeResolver resolver)
@@ -39,9 +43,9 @@ internal static class CommandConstructorBinder
         // Try to do property injection for parameters that wasn't injected.
         foreach (var (parameter, value) in lookup)
         {
-            if (!mapped.Contains(parameter.Id) && parameter.Property.SetMethod != null)
+            if (!mapped.Contains(parameter.Id) && parameter.CanAssign)
             {
-                parameter.Property.SetValue(settings, value);
+                parameter.Assign(settings, resolver, value);
             }
         }
 

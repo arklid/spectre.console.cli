@@ -1,5 +1,9 @@
 namespace Spectre.Console.Cli;
 
+#if !NETSTANDARD2_0
+[RequiresDynamicCode("Uses Activator fallback when resolving unknown service types.")]
+[RequiresUnreferencedCode("Uses Activator fallback when resolving unknown service types.")]
+#endif
 internal sealed class TypeResolverAdapter : ITypeResolver, IDisposable
 {
     private readonly ITypeResolver? _resolver;

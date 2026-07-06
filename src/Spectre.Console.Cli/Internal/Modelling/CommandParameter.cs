@@ -5,16 +5,25 @@ internal abstract class CommandParameter : ICommandParameterInfo, ICommandParame
     public Guid Id { get; }
     public Type ParameterType { get; }
     public ParameterKind ParameterKind { get; }
-    public PropertyInfo Property { get; }
+    public PropertyInfo? Property { get; }
+    public string PropertyName { get; }
+    public Type? DeclaringType { get; }
     public string? Description { get; }
     public DefaultValueAttribute? DefaultValue { get; }
     public TypeConverterAttribute? Converter { get; }
     public PairDeconstructorAttribute? PairDeconstructor { get; }
     public List<ParameterValidationAttribute> Validators { get; }
+    public List<Func<CommandParameterContext, ValidationResult>> CustomValidators { get; }
+    public Func<object?, object?>? CustomConverter { get; }
+    public Func<ITypeResolver, Type, Type, string?, (object? Key, object? Value)>? CustomPairDeconstructor { get; }
+    public Func<CommandParameterContext, (bool HasValue, object? Value)>? CustomValueProvider { get; }
     public ParameterValueProviderAttribute? ValueProvider { get; }
     public bool IsRequired { get; set; }
     public bool IsHidden { get; }
-    public string PropertyName => Property.Name;
+    public bool CanAssign { get; }
+
+    private readonly Action<CommandSettings, object?>? _setter;
+    private readonly Func<CommandSettings, object?>? _getter;
 
     public virtual bool WantRawValue => ParameterType.IsPairDeconstructable()
         && (PairDeconstructor != null || Converter == null);
@@ -27,25 +36,129 @@ internal abstract class CommandParameter : ICommandParameterInfo, ICommandParame
         DefaultValueAttribute? defaultValue,
         PairDeconstructorAttribute? deconstructor,
         ParameterValueProviderAttribute? valueProvider,
-        IEnumerable<ParameterValidationAttribute> validators, bool required, bool isHidden)
+        Func<CommandParameterContext, (bool HasValue, object? Value)>? customValueProvider,
+        IEnumerable<ParameterValidationAttribute> validators,
+        Func<object?, object?>? customConverter,
+        Func<ITypeResolver, Type, Type, string?, (object? Key, object? Value)>? customPairDeconstructor,
+        IEnumerable<Func<CommandParameterContext, ValidationResult>>? customValidators,
+        bool required,
+        bool isHidden)
+        : this(
+            parameterType,
+            parameterKind,
+            property,
+            property.Name,
+            property.DeclaringType,
+            (settings, value) => property.SetValue(settings, value),
+            settings => property.GetValue(settings),
+            description,
+            converter,
+            defaultValue,
+            deconstructor,
+            valueProvider,
+            customValueProvider,
+            validators,
+            customConverter,
+            customPairDeconstructor,
+            customValidators,
+            required,
+            isHidden,
+            property.SetMethod != null)
+    {
+    }
+
+    protected CommandParameter(
+        Type parameterType,
+        ParameterKind parameterKind,
+        string propertyName,
+        Type? declaringType,
+        Action<CommandSettings, object?> setter,
+        string? description,
+        TypeConverterAttribute? converter,
+        DefaultValueAttribute? defaultValue,
+        PairDeconstructorAttribute? deconstructor,
+        ParameterValueProviderAttribute? valueProvider,
+        Func<CommandParameterContext, (bool HasValue, object? Value)>? customValueProvider,
+        IEnumerable<ParameterValidationAttribute> validators,
+        Func<object?, object?>? customConverter,
+        Func<ITypeResolver, Type, Type, string?, (object? Key, object? Value)>? customPairDeconstructor,
+        IEnumerable<Func<CommandParameterContext, ValidationResult>>? customValidators,
+        bool required,
+        bool isHidden)
+        : this(
+            parameterType,
+            parameterKind,
+            null,
+            propertyName,
+            declaringType,
+            setter,
+            null,
+            description,
+            converter,
+            defaultValue,
+            deconstructor,
+            valueProvider,
+            customValueProvider,
+            validators,
+            customConverter,
+            customPairDeconstructor,
+            customValidators,
+            required,
+            isHidden,
+            true)
+    {
+    }
+
+    private CommandParameter(
+        Type parameterType,
+        ParameterKind parameterKind,
+        PropertyInfo? property,
+        string propertyName,
+        Type? declaringType,
+        Action<CommandSettings, object?>? setter,
+        Func<CommandSettings, object?>? getter,
+        string? description,
+        TypeConverterAttribute? converter,
+        DefaultValueAttribute? defaultValue,
+        PairDeconstructorAttribute? deconstructor,
+        ParameterValueProviderAttribute? valueProvider,
+        Func<CommandParameterContext, (bool HasValue, object? Value)>? customValueProvider,
+        IEnumerable<ParameterValidationAttribute> validators,
+        Func<object?, object?>? customConverter,
+        Func<ITypeResolver, Type, Type, string?, (object? Key, object? Value)>? customPairDeconstructor,
+        IEnumerable<Func<CommandParameterContext, ValidationResult>>? customValidators,
+        bool required,
+        bool isHidden,
+        bool canAssign)
     {
         Id = Guid.NewGuid();
         ParameterType = parameterType;
         ParameterKind = parameterKind;
         Property = property;
+        PropertyName = propertyName;
+        DeclaringType = declaringType;
+        _setter = setter;
+        _getter = getter;
         Description = description;
         Converter = converter;
         DefaultValue = defaultValue;
         PairDeconstructor = deconstructor;
         ValueProvider = valueProvider;
+        CustomValueProvider = customValueProvider;
         Validators = new List<ParameterValidationAttribute>(validators);
+        CustomValidators = customValidators != null
+            ? new List<Func<CommandParameterContext, ValidationResult>>(customValidators)
+            : new List<Func<CommandParameterContext, ValidationResult>>();
+        CustomConverter = customConverter;
+        CustomPairDeconstructor = customPairDeconstructor;
         IsRequired = required;
         IsHidden = isHidden;
+        CanAssign = canAssign;
     }
 
     public bool IsFlagValue()
     {
-        return ParameterType.GetInterfaces().Any(i => i == typeof(IFlagValue));
+        return typeof(IFlagValue).IsAssignableFrom(ParameterType);
     }
 
     public bool HaveSameBackingPropertyAs(CommandParameter other)
@@ -53,15 +166,30 @@ internal abstract class CommandParameter : ICommandParameterInfo, ICommandParame
         return CommandParameterComparer.ByBackingProperty.Equals(this, other);
     }
 
+#if !NETSTANDARD2_0
+    [RequiresDynamicCode("Uses runtime generic activation for pair and flag assignment.")]
+    [RequiresUnreferencedCode("Uses runtime generic activation for pair and flag assignment.")]
+#endif
     public void Assign(CommandSettings settings, ITypeResolver resolver, object? value)
     {
+        if (!CanAssign)
+        {
+            return;
+        }
+
         // Is the property pair deconstructable?
         // TODO: This needs to be better defined
-        if (Property.PropertyType.IsPairDeconstructable() && WantRawValue)
+        if (ParameterType.IsPairDeconstructable() && WantRawValue)
         {
-            var genericTypes = Property.PropertyType.GetGenericArguments();
+            if (value is IMultiMap)
+            {
+                SetAssignedValue(settings, value);
+                return;
+            }
 
-            var multimap = (IMultiMap?)Property.GetValue(settings);
+            var genericTypes = ParameterType.GetGenericArguments();
+
+            var multimap = (IMultiMap?)GetAssignedValue(settings);
             if (multimap == null)
             {
                 multimap = Activator.CreateInstance(typeof(MultiMap<,>).MakeGenericType(genericTypes[0], genericTypes[1])) as IMultiMap;
@@ -72,6 +200,19 @@ internal abstract class CommandParameter : ICommandParameterInfo, ICommandParame
             }
 
             // Create deconstructor.
+            if (CustomPairDeconstructor != null)
+            {
+                var pair = CustomPairDeconstructor(resolver, genericTypes[0], genericTypes[1], value as string);
+                if (pair.Key != null)
+                {
+                    multimap.Add(pair);
+                }
+
+                value = multimap;
+                SetAssignedValue(settings, value);
+                return;
+            }
+
             var deconstructorType = PairDeconstructor?.Type ?? typeof(DefaultPairDeconstructor);
             if (!(resolver.Resolve(deconstructorType) is IPairDeconstructor deconstructor))
             {
@@ -84,21 +225,27 @@ internal abstract class CommandParameter : ICommandParameterInfo, ICommandParame
             }
 
             // Deconstruct and add to multimap.
-            var pair = deconstructor.Deconstruct(resolver, genericTypes[0], genericTypes[1], value as string);
-            if (pair.Key != null)
+            var deconstructedPair = deconstructor.Deconstruct(resolver, genericTypes[0], genericTypes[1], value as string);
+            if (deconstructedPair.Key != null)
             {
-                multimap.Add(pair);
+                multimap.Add(deconstructedPair);
             }
 
             value = multimap;
         }
-        else if (Property.PropertyType.IsArray)
+        else if (ParameterType.IsArray)
         {
+            if (value is Array)
+            {
+                SetAssignedValue(settings, value);
+                return;
+            }
+
             // Add a new item to the array
-            var array = (Array?)Property.GetValue(settings);
+            var array = (Array?)GetAssignedValue(settings);
             Array newArray;
 
-            var elementType = Property.PropertyType.GetElementType();
+            var elementType = ParameterType.GetElementType();
             if (elementType == null)
             {
                 throw new InvalidOperationException("Could not get property type.");
@@ -119,7 +266,7 @@ internal abstract class CommandParameter : ICommandParameterInfo, ICommandParame
         }
         else if (IsFlagValue())
         {
-            var flagValue = (IFlagValue?)Property.GetValue(settings);
+            var flagValue = (IFlagValue?)GetAssignedValue(settings);
             if (flagValue == null)
             {
                 flagValue = (IFlagValue?)Activator.CreateInstance(ParameterType);
@@ -141,11 +288,85 @@ internal abstract class CommandParameter : ICommandParameterInfo, ICommandParame
             value = flagValue;
         }
 
-        Property.SetValue(settings, value);
+        SetAssignedValue(settings, value);
+    }
+
+    internal void AssignAot(CommandSettings settings, object? value)
+    {
+        if (!CanAssign)
+        {
+            return;
+        }
+
+        if (ParameterKind == ParameterKind.Pair)
+        {
+            if (value is IMultiMap)
+            {
+                SetAssignedValue(settings, value);
+                return;
+            }
+
+            throw new CommandConfigurationException(
+                $"Pair options are not supported in AOT metadata-only mode for '{PropertyName}'.");
+        }
+
+        if (ParameterKind == ParameterKind.FlagWithValue && IsFlagValue())
+        {
+            throw new CommandConfigurationException(
+                $"IFlagValue options are not supported in AOT metadata-only mode for '{PropertyName}'.");
+        }
+
+        if (ParameterType.IsArray)
+        {
+            if (value is Array array)
+            {
+                SetAssignedValue(settings, array);
+                return;
+            }
+
+            var current = GetAssignedValue(settings) as Array;
+            var elementType = ParameterType.GetElementType();
+            if (elementType == null)
+            {
+                throw new InvalidOperationException("Could not get array element type.");
+            }
+
+            if (current == null)
+            {
+                var created = Array.CreateInstance(elementType, 1);
+                created.SetValue(value, 0);
+                SetAssignedValue(settings, created);
+                return;
+            }
+
+            var next = Array.CreateInstance(elementType, current.Length + 1);
+            current.CopyTo(next, 0);
+            next.SetValue(value, next.Length - 1);
+            SetAssignedValue(settings, next);
+            return;
+        }
+
+        SetAssignedValue(settings, value);
     }
 
     public object? Get(CommandSettings settings)
     {
-        return Property.GetValue(settings);
+        return GetAssignedValue(settings);
+    }
+
+    private object? GetAssignedValue(CommandSettings settings)
+    {
+        return _getter != null ? _getter(settings) : Property?.GetValue(settings);
+    }
+
+    private void SetAssignedValue(CommandSettings settings, object? value)
+    {
+        if (_setter != null)
+        {
+            _setter(settings, value);
+            return;
+        }
+
+        Property?.SetValue(settings, value);
     }
 }

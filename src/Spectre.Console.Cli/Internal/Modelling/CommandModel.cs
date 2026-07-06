@@ -47,15 +47,12 @@ internal sealed class CommandModel : ICommandContainer, ICommandModel
 
     private static string? GetApplicationFile()
     {
-        var location = Assembly.GetEntryAssembly()?.Location;
-
-        if (string.IsNullOrWhiteSpace(location))
-        {
-            // this is special case for single file executable
-            // (Assembly.Location returns empty string)
-            return Process.GetCurrentProcess().MainModule?.FileName;
-        }
-
-        return location;
+#if NETSTANDARD2_0
+        return Process.GetCurrentProcess().MainModule?.FileName;
+#else
+        return Environment.ProcessPath
+            ?? Process.GetCurrentProcess().MainModule?.FileName
+            ?? Environment.GetCommandLineArgs().FirstOrDefault();
+#endif
     }
 }

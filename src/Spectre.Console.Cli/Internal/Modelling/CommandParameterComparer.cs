@@ -18,12 +18,33 @@ internal static class CommandParameterComparer
                 return true;
             }
 
-            return x.Property.MetadataToken == y.Property.MetadataToken;
+            if (x.Property != null && y.Property != null)
+            {
+                return x.Property.MetadataToken == y.Property.MetadataToken;
+            }
+
+            return x.DeclaringType == y.DeclaringType &&
+                x.PropertyName.Equals(y.PropertyName, StringComparison.OrdinalIgnoreCase);
         }
 
         public int GetHashCode(CommandParameter? obj)
         {
-            return obj?.Property.MetadataToken.GetHashCode() ?? 0;
+            if (obj == null)
+            {
+                return 0;
+            }
+
+            if (obj.Property != null)
+            {
+                return obj.Property.MetadataToken.GetHashCode();
+            }
+
+            unchecked
+            {
+                var declaringTypeHash = obj.DeclaringType?.GetHashCode() ?? 0;
+                var propertyNameHash = StringComparer.OrdinalIgnoreCase.GetHashCode(obj.PropertyName);
+                return (declaringTypeHash * 397) ^ propertyNameHash;
+            }
         }
     }
 }

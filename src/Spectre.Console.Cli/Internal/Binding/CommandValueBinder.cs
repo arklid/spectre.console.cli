@@ -1,5 +1,9 @@
 namespace Spectre.Console.Cli;
 
+#if !NETSTANDARD2_0
+[RequiresDynamicCode("Uses runtime generic activation for pair and flag binding.")]
+[RequiresUnreferencedCode("Uses runtime generic activation for pair and flag binding.")]
+#endif
 internal sealed class CommandValueBinder
 {
     private readonly CommandValueLookup _lookup;
@@ -29,7 +33,7 @@ internal sealed class CommandValueBinder
 
     private object GetLookup(CommandParameter parameter, ITypeResolver resolver, object? value)
     {
-        var genericTypes = parameter.Property.PropertyType.GetGenericArguments();
+        var genericTypes = parameter.ParameterType.GetGenericArguments();
 
         var multimap = (IMultiMap?)_lookup.GetValue(parameter);
         if (multimap == null)
@@ -42,6 +46,20 @@ internal sealed class CommandValueBinder
         }
 
         // Create deconstructor.
+        if (parameter.CustomPairDeconstructor != null)
+        {
+            foreach (var text in value as IEnumerable<string?> ?? [value as string])
+            {
+                var pair = parameter.CustomPairDeconstructor(resolver, genericTypes[0], genericTypes[1], text);
+                if (pair.Key != null)
+                {
+                    multimap.Add(pair);
+                }
+            }
+
+            return multimap;
+        }
+
         var deconstructorType = parameter.PairDeconstructor?.Type ?? typeof(DefaultPairDeconstructor);
         if (!(resolver.Resolve(deconstructorType) is IPairDeconstructor deconstructor))
         {
@@ -77,7 +95,7 @@ internal sealed class CommandValueBinder
         var array = (Array?)_lookup.GetValue(parameter);
         Array newArray;
 
-        var elementType = parameter.Property.PropertyType.GetElementType();
+        var elementType = parameter.ParameterType.GetElementType();
         if (elementType == null)
         {
             throw new InvalidOperationException("Could not get property type.");

@@ -31,6 +31,22 @@ internal sealed class Configurator<TSettings> : IUnsafeBranchConfigurator, IConf
         _command.Children.Add(defaultCommand);
     }
 
+    public void SetDefaultMetadataCommand<TDerivedSettings>(CommandMetadata<TDerivedSettings> metadata)
+        where TDerivedSettings : TSettings
+    {
+        if (metadata == null)
+        {
+            throw new ArgumentNullException(nameof(metadata));
+        }
+
+        var defaultCommand = ConfiguredCommand.FromMetadata(
+            metadata,
+            CliConstants.DefaultCommandName,
+            isDefaultCommand: true);
+
+        _command.Children.Add(defaultCommand);
+    }
+
     public void HideBranch()
     {
         _command.IsHidden = true;
@@ -62,6 +78,19 @@ internal sealed class Configurator<TSettings> : IUnsafeBranchConfigurator, IConf
         var command = ConfiguredCommand.FromDelegate<TDerivedSettings>(
             name, (context, settings, cancellationToken) => func(context, (TDerivedSettings)settings, cancellationToken));
 
+        _command.Children.Add(command);
+        return new CommandConfigurator(command);
+    }
+
+    public ICommandConfigurator AddMetadataCommand<TDerivedSettings>(CommandMetadata<TDerivedSettings> metadata)
+        where TDerivedSettings : TSettings
+    {
+        if (metadata == null)
+        {
+            throw new ArgumentNullException(nameof(metadata));
+        }
+
+        var command = ConfiguredCommand.FromMetadata(metadata);
         _command.Children.Add(command);
         return new CommandConfigurator(command);
     }

@@ -62,6 +62,24 @@ public interface IConfigurator
         where TSettings : CommandSettings;
 
     /// <summary>
+    /// Adds a command using explicit metadata.
+    /// </summary>
+    /// <typeparam name="TSettings">The command settings type.</typeparam>
+    /// <param name="metadata">The command metadata.</param>
+    /// <returns>A command configurator that can be used to configure the command further.</returns>
+    ICommandConfigurator AddMetadataCommand<TSettings>(CommandMetadata<TSettings> metadata)
+        where TSettings : CommandSettings;
+
+    /// <summary>
+    /// Sets the default command using explicit metadata.
+    /// </summary>
+    /// <typeparam name="TSettings">The command settings type.</typeparam>
+    /// <param name="metadata">The command metadata.</param>
+    /// <returns>A command configurator that can be used to configure the command further.</returns>
+    ICommandConfigurator SetDefaultMetadataCommand<TSettings>(CommandMetadata<TSettings> metadata)
+        where TSettings : CommandSettings;
+
+    /// <summary>
     /// Adds a command branch.
     /// </summary>
     /// <typeparam name="TSettings">The command setting type.</typeparam>

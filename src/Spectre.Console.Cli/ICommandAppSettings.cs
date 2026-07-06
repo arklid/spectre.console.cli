@@ -52,6 +52,14 @@ public interface ICommandAppSettings
     IAnsiConsole? Console { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether AOT-focused execution mode is enabled.
+    /// </summary>
+    /// <remarks>
+    /// When enabled, command definitions are expected to use explicit metadata-based registration.
+    /// </remarks>
+    bool AotMode { get; set; }
+
+    /// <summary>
     /// Gets or sets the <see cref="ICommandInterceptor"/> used
     /// to intercept settings before it's being sent to the command.
     /// </summary>

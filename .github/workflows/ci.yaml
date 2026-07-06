@@ -30,3 +30,38 @@ jobs:
         run: |
           dotnet tool restore
           dotnet make
+
+  ###################################################
+  # AOT SAMPLE
+  ###################################################
+
+  aot-sample:
+    name: Native AOT Sample
+    if: "!contains(github.event.head_commit.message, 'skip-ci')"
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v5
+
+      - name: Publish AOT sample
+        shell: pwsh
+        run: |
+          dotnet restore "src/Spectre.Console.Cli.AotSample/Spectre.Console.Cli.AotSample.csproj" `
+            -p:TargetFramework=net10.0 -p:TargetFrameworks=net10.0 `
+            -p:RuntimeIdentifier=win-x64 -p:PublishAot=true
+
+          dotnet publish "src/Spectre.Console.Cli.AotSample/Spectre.Console.Cli.AotSample.csproj" `
+            -f net10.0 -c Release -r win-x64 --self-contained true `
+            -p:PublishAot=true -p:TargetFrameworks=net10.0 -p:RuntimeIdentifier=win-x64 `
+            --no-restore
+
+      - name: Run AOT sample smoke tests
+        shell: pwsh
+        run: |
+          & "src/Spectre.Console.Cli.AotSample/bin/Release/net10.0/win-x64/publish/Spectre.Console.Cli.AotSample.exe" --name CI
+          & "src/Spectre.Console.Cli.AotSample/bin/Release/net10.0/win-x64/publish/Spectre.Console.Cli.AotSample.exe" sum 2 3 4

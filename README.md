@@ -6,6 +6,8 @@ _[![Spectre.Console CLI NuGet Version](https://img.shields.io/nuget/v/spectre.co
 
 Detailed instructions for using this library is located on the project website, https://spectreconsole.net
 
+For AOT-friendlier scenarios, `Spectre.Console.Cli` now includes explicit metadata-based command configuration via `CommandMetadata<TSettings>`, `WithSettingsFactory(...)`, converter/validator/value-provider/pair-deconstructor delegates, `SetDefaultMetadataCommand(...)`, `UseAotMode()`, and `AotCommandApp`.
+
 ## .NET Foundation
 
 This project is supported by the [.NET Foundation](https://dotnetfoundation.org).

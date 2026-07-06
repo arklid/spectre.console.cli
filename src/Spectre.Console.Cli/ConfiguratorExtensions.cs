@@ -168,6 +168,22 @@ public static class ConfiguratorExtensions
     }
 
     /// <summary>
+    /// Enables AOT-focused execution mode.
+    /// </summary>
+    /// <param name="configurator">The configurator.</param>
+    /// <returns>A configurator that can be used to configure the application further.</returns>
+    public static IConfigurator UseAotMode(this IConfigurator configurator)
+    {
+        if (configurator == null)
+        {
+            throw new ArgumentNullException(nameof(configurator));
+        }
+
+        configurator.Settings.AotMode = true;
+        return configurator;
+    }
+
+    /// <summary>
     /// Tells the help provider whether or not to trim trailing period.
     /// </summary>
     /// <param name="configurator">The configurator.</param>

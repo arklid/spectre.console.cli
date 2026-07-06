@@ -28,9 +28,19 @@ internal static class CommandValidator
     public static void ValidateParameter(CommandParameter parameter, CommandValueLookup settings, ITypeResolver resolver)
     {
         var assignedValue = settings.GetValue(parameter);
+        var context = new CommandParameterContext(parameter, resolver, assignedValue);
+
+        foreach (var validator in parameter.CustomValidators)
+        {
+            var validationResult = validator(context);
+            if (!validationResult.Successful)
+            {
+                throw CommandRuntimeException.ValidationFailed(validationResult);
+            }
+        }
+
         foreach (var validator in parameter.Validators)
         {
-            var context = new CommandParameterContext(parameter, resolver, assignedValue);
             var validationResult = validator.Validate(context);
             if (!validationResult.Successful)
             {

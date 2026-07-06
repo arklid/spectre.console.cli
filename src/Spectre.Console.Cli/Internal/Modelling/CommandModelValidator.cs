@@ -97,7 +97,7 @@ internal static class CommandModelValidator
         foreach (var option in options)
         {
             // Pair deconstructable?
-            if (option.Property.PropertyType.IsPairDeconstructable())
+            if (option.ParameterType.IsPairDeconstructable())
             {
                 if (option is { PairDeconstructor: not null, Converter: not null })
                 {

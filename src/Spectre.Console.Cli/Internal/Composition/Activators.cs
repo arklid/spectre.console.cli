@@ -49,6 +49,10 @@ internal sealed class InstanceActivator : ComponentActivator
     }
 }
 
+#if !NETSTANDARD2_0
+[RequiresDynamicCode("Uses reflection-based constructor activation for registered services.")]
+[RequiresUnreferencedCode("Uses reflection-based constructor activation for registered services.")]
+#endif
 internal sealed class ReflectionActivator : ComponentActivator
 {
     private readonly Type _type;

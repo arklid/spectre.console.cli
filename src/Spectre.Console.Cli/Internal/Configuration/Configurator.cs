@@ -72,6 +72,33 @@ internal sealed class Configurator : IUnsafeConfigurator, IConfigurator, IConfig
         return new CommandConfigurator(command);
     }
 
+    public ICommandConfigurator AddMetadataCommand<TSettings>(CommandMetadata<TSettings> metadata)
+        where TSettings : CommandSettings
+    {
+        if (metadata == null)
+        {
+            throw new ArgumentNullException(nameof(metadata));
+        }
+
+        var command = Commands.AddAndReturn(ConfiguredCommand.FromMetadata(metadata));
+        return new CommandConfigurator(command);
+    }
+
+    public ICommandConfigurator SetDefaultMetadataCommand<TSettings>(CommandMetadata<TSettings> metadata)
+        where TSettings : CommandSettings
+    {
+        if (metadata == null)
+        {
+            throw new ArgumentNullException(nameof(metadata));
+        }
+
+        DefaultCommand = ConfiguredCommand.FromMetadata(
+            metadata,
+            CliConstants.DefaultCommandName,
+            isDefaultCommand: true);
+        return new CommandConfigurator(DefaultCommand);
+    }
+
     public IBranchConfigurator AddBranch<TSettings>(string name, Action<IConfigurator<TSettings>> action)
         where TSettings : CommandSettings
     {

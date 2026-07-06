@@ -2,6 +2,10 @@ using static Spectre.Console.Cli.CommandTreeTokenizer;
 
 namespace Spectre.Console.Cli;
 
+#if !NETSTANDARD2_0
+[RequiresDynamicCode("Uses runtime reflection-based command binding that is not AOT-safe.")]
+[RequiresUnreferencedCode("Uses reflection-heavy command binding that is not trimming-safe.")]
+#endif
 internal sealed class CommandExecutor
 {
     private readonly ITypeRegistrar _registrar;
@@ -28,8 +32,14 @@ internal sealed class CommandExecutor
 
         // Create the command model.
         var model = CommandModelBuilder.Build(configuration);
+
+        if (configuration.Settings.AotMode)
+        {
+            ValidateAotCompatibility(model);
+        }
+
         _registrar.RegisterInstance(typeof(CommandModel), model);
-        _registrar.RegisterDependencies(model);
+        _registrar.RegisterDependencies(model, configuration.Settings.AotMode);
 
         // Got at least one argument?
         var firstArgument = arguments.FirstOrDefault();
@@ -230,7 +240,7 @@ internal sealed class CommandExecutor
         try
         {
             // Bind the command tree against the settings.
-            var settings = CommandBinder.Bind(tree, leaf.Command.SettingsType, resolver);
+            var settings = CommandBinder.Bind(tree, leaf.Command, resolver);
             var interceptors =
                 ((IEnumerable<ICommandInterceptor>?)resolver.Resolve(typeof(IEnumerable<ICommandInterceptor>))
                 ?? Array.Empty<ICommandInterceptor>()).ToList();
@@ -265,6 +275,50 @@ internal sealed class CommandExecutor
         catch (Exception ex) when (configuration.Settings is { ExceptionHandler: not null, PropagateExceptions: false })
         {
             return configuration.Settings.ExceptionHandler(ex, resolver);
+        }
+    }
+
+    private static void ValidateAotCompatibility(CommandModel model)
+    {
+        if (model == null)
+        {
+            throw new ArgumentNullException(nameof(model));
+        }
+
+        var stack = new Stack<CommandInfo>();
+        foreach (var command in model.Commands)
+        {
+            stack.Push(command);
+        }
+
+        if (model.DefaultCommand != null)
+        {
+            stack.Push(model.DefaultCommand);
+        }
+
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+
+            if (!current.IsBranch && current.SettingsFactory == null)
+            {
+                var path = current.Name;
+                var parent = current.Parent;
+                while (parent != null)
+                {
+                    path = $"{parent.Name} {path}";
+                    parent = parent.Parent;
+                }
+
+                throw new CommandConfigurationException(
+                    $"AOT mode requires metadata commands with explicit settings factories. " +
+                    $"Command '{path}' is not metadata-based. Use AddMetadataCommand/SetDefaultMetadataCommand and WithSettingsFactory.");
+            }
+
+            foreach (var child in current.Children)
+            {
+                stack.Push(child);
+            }
         }
     }
 }

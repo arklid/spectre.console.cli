@@ -68,6 +68,23 @@ public interface IConfigurator<in TSettings>
         where TDerivedSettings : TSettings;
 
     /// <summary>
+    /// Adds a command using explicit metadata.
+    /// </summary>
+    /// <typeparam name="TDerivedSettings">The command settings type.</typeparam>
+    /// <param name="metadata">The command metadata.</param>
+    /// <returns>A command configurator that can be used to configure the command further.</returns>
+    ICommandConfigurator AddMetadataCommand<TDerivedSettings>(CommandMetadata<TDerivedSettings> metadata)
+        where TDerivedSettings : TSettings;
+
+    /// <summary>
+    /// Sets the default command using explicit metadata.
+    /// </summary>
+    /// <typeparam name="TDerivedSettings">The command settings type.</typeparam>
+    /// <param name="metadata">The command metadata.</param>
+    void SetDefaultMetadataCommand<TDerivedSettings>(CommandMetadata<TDerivedSettings> metadata)
+        where TDerivedSettings : TSettings;
+
+    /// <summary>
     /// Adds a command branch.
     /// </summary>
     /// <typeparam name="TDerivedSettings">The derived command setting type.</typeparam>
